@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Bot, LoaderCircle, Send, SlidersHorizontal, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { Bot, LoaderCircle, Send, SlidersHorizontal, Sparkles, MessageSquare } from "lucide-react";
 import { generateResponse } from "@/ai/flows/generate-response";
 
 import { Button } from "@/components/ui/button";
@@ -109,6 +110,20 @@ export default function Home() {
                   disabled={isLoading}
                 />
               </div>
+            </CardContent>
+          </Card>
+           <Card className="shadow-lg">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-xl">
+                <MessageSquare className="text-primary" />
+                Personal Assistant
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground mb-4">Try out our new conversational assistant.</p>
+              <Button asChild className="w-full">
+                <Link href="/assistant">Go to Assistant</Link>
+              </Button>
             </CardContent>
           </Card>
         </div>
