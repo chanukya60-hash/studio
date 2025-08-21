@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import { Send, User, Bot, LoaderCircle, Sparkles } from "lucide-react";
+import { useState, useRef, useEffect } from "react";
+import { Send, User, Bot, LoaderCircle, Sparkles, Mic, MicOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { assistant } from "@/ai/flows/assistant";
+import { assistant, assistantTextToSpeech } from "@/ai/flows/assistant";
 
 interface Message {
   role: "user" | "assistant";
@@ -18,19 +18,52 @@ export default function AssistantPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const recognitionRef = useRef<any>(null);
 
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim()) return;
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SpeechRecognition) {
+        recognitionRef.current = new SpeechRecognition();
+        recognitionRef.current.continuous = false;
+        recognitionRef.current.interimResults = false;
+        recognitionRef.current.lang = 'en-US';
 
-    const newMessages: Message[] = [...messages, { role: "user", content: input }];
+        recognitionRef.current.onresult = (event: any) => {
+          const transcript = event.results[0][0].transcript;
+          setInput(transcript);
+          handleSendMessage(null, transcript);
+        };
+
+        recognitionRef.current.onend = () => {
+          setIsRecording(false);
+        };
+        
+        recognitionRef.current.onerror = (event: any) => {
+          console.error("Speech recognition error", event.error);
+          setIsRecording(false);
+        };
+      }
+    }
+  }, []);
+
+  const handleSendMessage = async (e: React.FormEvent | null, text: string = input) => {
+    if(e) e.preventDefault();
+    if (!text.trim()) return;
+
+    const newMessages: Message[] = [...messages, { role: "user", content: text }];
     setMessages(newMessages);
     setInput("");
     setIsLoading(true);
+    setAudioUrl(null);
 
     try {
-      const result = await assistant({ prompt: input });
+      const result = await assistant({ prompt: text });
       setMessages([...newMessages, { role: "assistant", content: result.response }]);
+      const audioData = await assistantTextToSpeech(result.response);
+      setAudioUrl(audioData);
     } catch (error) {
       console.error("Error calling assistant flow:", error);
       setMessages([...newMessages, { role: "assistant", content: "Sorry, I had trouble getting a response." }]);
@@ -39,8 +72,21 @@ export default function AssistantPage() {
     }
   };
 
+  const toggleRecording = () => {
+    if (!recognitionRef.current) return;
+
+    if (isRecording) {
+      recognitionRef.current.stop();
+      setIsRecording(false);
+    } else {
+      recognitionRef.current.start();
+      setIsRecording(true);
+    }
+  };
+
   return (
     <main className="min-h-screen bg-background text-foreground flex flex-col">
+       {audioUrl && <audio src={audioUrl} autoPlay />}
       <header className="flex items-center gap-3 p-4 border-b">
         <Sparkles className="w-8 h-8 text-primary" />
         <h1 className="text-3xl font-bold font-headline">Personal Assistant</h1>
@@ -83,7 +129,7 @@ export default function AssistantPage() {
           <Textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask your assistant anything..."
+            placeholder={isRecording ? "Listening..." : "Ask your assistant anything..."}
             className="flex-1 resize-none shadow-sm"
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
@@ -91,9 +137,13 @@ export default function AssistantPage() {
                 handleSendMessage(e);
               }
             }}
-            disabled={isLoading}
+            disabled={isLoading || isRecording}
           />
-          <Button type="submit" size="icon" className="h-10 w-10" disabled={isLoading || !input.trim()}>
+           <Button type="button" size="icon" className="h-10 w-10" onClick={toggleRecording} disabled={isLoading}>
+            {isRecording ? <MicOff /> : <Mic />}
+            <span className="sr-only">{isRecording ? "Stop recording" : "Start recording"}</span>
+          </Button>
+          <Button type="submit" size="icon" className="h-10 w-10" disabled={isLoading || !input.trim() || isRecording}>
             {isLoading ? <LoaderCircle className="animate-spin" /> : <Send />}
             <span className="sr-only">Send message</span>
           </Button>
