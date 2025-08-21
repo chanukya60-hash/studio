@@ -27,13 +27,37 @@ export async function assistant(input: AssistantInput): Promise<AssistantOutput>
   return assistantFlow(input);
 }
 
+const browseUrlTool = ai.defineTool(
+  {
+    name: 'browseUrl',
+    description: 'Fetches the content of a URL.',
+    inputSchema: z.object({
+      url: z.string().describe('The URL to fetch.'),
+    }),
+    outputSchema: z.string(),
+  },
+  async ({url}) => {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) {
+        return `Failed to fetch URL: ${response.statusText}`;
+      }
+      return await response.text();
+    } catch (e: any) {
+      return `Failed to fetch URL: ${e.message}`;
+    }
+  }
+);
+
+
 const assistantPrompt = ai.definePrompt({
   name: 'assistantPrompt',
   input: {schema: AssistantInputSchema},
   output: {schema: AssistantOutputSchema},
-  prompt: `You are a helpful personal assistant.
+  prompt: `You are a helpful personal assistant. If you need to access a website to answer the user's question, use the browseUrl tool.
 
 User prompt: {{{prompt}}}`,
+  tools: [browseUrlTool],
 });
 
 const assistantFlow = ai.defineFlow(
